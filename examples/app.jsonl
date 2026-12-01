@@ -1,0 +1,5 @@
+{"level":"INFO","service":"api","message":"Request accepted"}
+{"level":"error","service":"worker","message":"Job timed out"}
+{"level":"ERROR","service":"api","message":"Request timed out"}
+{"level":"ERROR","service":"worker","message":"Queue unavailable"}
+this line is not JSON
