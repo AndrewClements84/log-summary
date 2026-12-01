@@ -1,5 +1,7 @@
 # log-summary
 
+[![CI](https://github.com/AndrewClements84/log-summary/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AndrewClements84/log-summary/actions/workflows/ci.yml)
+
 `log-summary` is a Rust command-line tool for summarising JSON Lines logs. It counts valid entries and errors, ranks services by error count, and reports how many lines it skipped.
 
 ## Run the example
