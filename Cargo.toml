@@ -3,8 +3,13 @@ name = "log-summary"
 version = "0.1.0"
 edition = "2024"
 description = "Summarise JSON Lines logs in a single pass"
+repository = "https://github.com/AndrewClements84/log-summary"
+readme = "README.md"
 
 [dependencies]
 clap = { version = "4.5", default-features = false, features = ["derive", "std", "help", "usage", "error-context", "suggestions"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+
+[profile.release]
+strip = "symbols"

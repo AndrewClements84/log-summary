@@ -1,0 +1,101 @@
+name: Package
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/package.ps1'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'src/**'
+      - 'tests/**'
+      - 'examples/**'
+      - 'README.md'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-gnu
+            toolchain: stable-x86_64-pc-windows-gnu
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            toolchain: stable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Linux linker
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Install stable Rust
+        run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal --target ${{ matrix.target }}
+
+      - name: Test release build
+        run: rustup run ${{ matrix.toolchain }} cargo test --locked --release --target ${{ matrix.target }}
+
+      - name: Build archives and checksums
+        shell: pwsh
+        run: rustup run ${{ matrix.toolchain }} pwsh -NoProfile -File scripts/package.ps1 -Target ${{ matrix.target }}
+
+      - name: Run the packaged example
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem target/packages | Where-Object Name -NotLike '*.sha256'
+          $expected = (Get-Content "$($archive.FullName).sha256").Split(' ')[0]
+          if ((Get-FileHash $archive.FullName -Algorithm SHA256).Hash -ine $expected) {
+            throw 'Archive checksum does not match.'
+          }
+          New-Item -ItemType Directory -Path target/unpacked | Out-Null
+          if ($IsWindows) {
+            Expand-Archive $archive.FullName target/unpacked
+          } else {
+            tar -xzf $archive.FullName -C target/unpacked
+            if ($LASTEXITCODE -ne 0) { throw 'Archive extraction failed.' }
+          }
+          Set-Location (Get-ChildItem target/unpacked -Directory).FullName
+          $binary = if ($IsWindows) { './log-summary.exe' } else { './log-summary' }
+          & $binary examples/app.jsonl --top 2
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged example failed.' }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: log-summary-${{ matrix.target }}
+          path: target/packages/*
+          if-no-files-found: error
+
+  draft-release:
+    name: Create draft release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: log-summary-*
+          path: packages
+          merge-multiple: true
+
+      - name: Attach packages to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: gh release create "$RELEASE_TAG" packages/* --verify-tag --draft --title "log-summary $RELEASE_TAG" --generate-notes
