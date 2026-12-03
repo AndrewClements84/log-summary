@@ -4,6 +4,32 @@
 
 `log-summary` is a Rust command-line tool for summarising JSON Lines logs. It counts valid entries and errors, ranks services by error count, and reports how many lines it skipped.
 
+## Download and run
+
+Release packages are built for Windows x64 (`.zip`) and Linux x64 (`.tar.gz`).
+Once a release is published, download the matching archive from
+[Releases](https://github.com/AndrewClements84/log-summary/releases) and extract it.
+Each package contains the executable, this README, and `examples/app.jsonl`.
+Rust is only needed to build from source.
+
+From the extracted directory on Windows, run:
+
+```powershell
+.\log-summary.exe .\examples\app.jsonl --top 2
+```
+
+On Linux, run:
+
+```sh
+./log-summary examples/app.jsonl --top 2
+```
+
+The Linux build uses musl so it does not require a particular glibc version.
+Each archive has a matching `.sha256` file. To check a Windows download, compare
+`(Get-FileHash .\log-summary-0.1.0-x86_64-pc-windows-gnu.zip -Algorithm SHA256).Hash`
+with the hash in its `.sha256` file (letter case does not matter).
+On Linux, run `sha256sum -c log-summary-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256`.
+
 ## Run the example
 
 Run this command from the project directory with a stable Rust toolchain and Cargo installed.
@@ -24,6 +50,33 @@ Top services by errors:
 Each line must be a JSON object with non-blank string fields `level` and `service`. The tool ignores extra fields. It matches `ERROR` case-insensitively and treats service names as case-sensitive. Invalid records, including blank lines, count toward the skipped-line total. File I/O errors exit with a failure status.
 
 `--top` defaults to 5. Use `--top 0` for totals only. Services with the same error count appear in name order.
+
+## Package a release
+
+With PowerShell 7 installed, use the self-contained GNU Rust toolchain to build a local Windows package:
+
+```powershell
+rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+rustup run stable-x86_64-pc-windows-gnu pwsh -NoProfile -File scripts/package.ps1
+```
+
+The archive and checksum are written to `target/packages/`. On Linux, install
+`musl-tools` and the Rust target first:
+
+```sh
+rustup target add x86_64-unknown-linux-musl
+pwsh -NoProfile -File scripts/package.ps1 -Target x86_64-unknown-linux-musl
+```
+
+The **Package** GitHub Actions workflow also builds both packages. Run it manually
+to try packaging without creating a release. Pull requests that change packaging
+inputs also build the packages; download them from the workflow's artifacts.
+
+To prepare a release, set the version in `Cargo.toml`, refresh `Cargo.lock` with
+`cargo check`, and commit the changes. Create and push a matching version tag
+(for example, `v0.1.0`). The workflow checks the tag matches the package version,
+tests both release builds, and attaches the archives and checksums to a **draft**
+GitHub release. Review the draft and publish it when ready.
 
 ## How it uses memory
 
