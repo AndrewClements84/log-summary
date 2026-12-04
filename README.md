@@ -1,42 +1,40 @@
 # log-summary
 
+Find the services producing the most errors in JSON Lines logs.
+
 [![CI](https://github.com/AndrewClements84/log-summary/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AndrewClements84/log-summary/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/AndrewClements84/log-summary)](https://github.com/AndrewClements84/log-summary/releases/latest)
 
-`log-summary` is a Rust command-line tool for summarising JSON Lines logs. It counts valid entries and errors, ranks services by error count, and reports how many lines it skipped.
+`log-summary` counts valid entries, errors, and invalid lines, then ranks services by error count. It reads the file once without loading the whole log into memory.
 
-## Download and run
+## Download
 
-Release packages are built for Windows x64 (`.zip`) and Linux x64 (`.tar.gz`).
-Once a release is published, download the matching archive from
-[Releases](https://github.com/AndrewClements84/log-summary/releases) and extract it.
-Each package contains the executable, this README, and `examples/app.jsonl`.
-Rust is only needed to build from source.
+Standalone binaries are available for Windows x64 and Linux x64. Rust is not required to run them.
 
-From the extracted directory on Windows, run:
+| Platform | v0.1.0 download | SHA-256 |
+| --- | --- | --- |
+| Windows x64 | [ZIP archive](https://github.com/AndrewClements84/log-summary/releases/download/v0.1.0/log-summary-0.1.0-x86_64-pc-windows-gnu.zip) | [Checksum](https://github.com/AndrewClements84/log-summary/releases/download/v0.1.0/log-summary-0.1.0-x86_64-pc-windows-gnu.zip.sha256) |
+| Linux x64 | [tar.gz archive](https://github.com/AndrewClements84/log-summary/releases/download/v0.1.0/log-summary-0.1.0-x86_64-unknown-linux-musl.tar.gz) | [Checksum](https://github.com/AndrewClements84/log-summary/releases/download/v0.1.0/log-summary-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256) |
+
+Extract the archive and open a terminal in the extracted directory. Each package includes the executable and an example log. The Linux binary uses musl and does not require a particular glibc version.
+
+[All releases and release notes](https://github.com/AndrewClements84/log-summary/releases)
+
+## Quick start
+
+Run the included example on **Windows (PowerShell)**:
 
 ```powershell
 .\log-summary.exe .\examples\app.jsonl --top 2
 ```
 
-On Linux, run:
+Or on **Linux**:
 
 ```sh
 ./log-summary examples/app.jsonl --top 2
 ```
 
-The Linux build uses musl so it does not require a particular glibc version.
-Each archive has a matching `.sha256` file. To check a Windows download, compare
-`(Get-FileHash .\log-summary-0.1.0-x86_64-pc-windows-gnu.zip -Algorithm SHA256).Hash`
-with the hash in its `.sha256` file (letter case does not matter).
-On Linux, run `sha256sum -c log-summary-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256`.
-
-## Run the example
-
-Run this command from the project directory with a stable Rust toolchain and Cargo installed.
-
-```sh
-cargo run --release -- examples/app.jsonl --top 2
-```
+Output:
 
 ```text
 Valid entries: 4
@@ -47,68 +45,68 @@ Top services by errors:
        1  "api"
 ```
 
-Each line must be a JSON object with non-blank string fields `level` and `service`. The tool ignores extra fields. It matches `ERROR` case-insensitively and treats service names as case-sensitive. Invalid records, including blank lines, count toward the skipped-line total. File I/O errors exit with a failure status.
+Replace the example path with your own log file to summarise it.
 
-`--top` defaults to 5. Use `--top 0` for totals only. Services with the same error count appear in name order.
+## Usage
 
-## Package a release
+```text
+log-summary [OPTIONS] <PATH>
+```
 
-With PowerShell 7 installed, use the self-contained GNU Rust toolchain to build a local Windows package:
+| Argument or option | Description |
+| --- | --- |
+| `<PATH>` | Log file containing one JSON object per line. |
+| `--top <N>` | Maximum number of services to show. Defaults to `5`. |
+| `--top 0` | Show totals only. |
+| `-h, --help` | Show command help. |
+| `-V, --version` | Show the installed version. |
+
+Services are ranked by error count, highest first. Ties are sorted by service name.
+
+## Input format
+
+Each line must be a UTF-8 JSON object with non-blank string fields `level` and `service`:
+
+```jsonl
+{"level":"INFO","service":"api","message":"Request accepted"}
+{"level":"ERROR","service":"worker","message":"Job timed out"}
+```
+
+- `ERROR` is matched case-insensitively: `error` and `Error` also count as errors.
+- Service names are case-sensitive.
+- Extra fields, such as `message` or timestamps, are ignored.
+- Invalid records, including blank lines and missing fields, are counted as invalid lines; processing continues.
+- File I/O errors produce an error message and a non-zero exit status.
+
+## Memory use
+
+The tool reuses a single line buffer and keeps one counter per service that generated an error. Memory use depends on the longest line and the number of distinct error-producing services.
+
+## Verify a download
+
+On Windows, compare the hash from this command with the matching `.sha256` file. Letter case does not matter.
 
 ```powershell
-rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
-rustup run stable-x86_64-pc-windows-gnu pwsh -NoProfile -File scripts/package.ps1
+Get-FileHash .\log-summary-0.1.0-x86_64-pc-windows-gnu.zip -Algorithm SHA256
 ```
 
-The archive and checksum are written to `target/packages/`. On Linux, install
-`musl-tools` and the Rust target first:
+On Linux, keep the archive and its checksum file in the same directory and run:
 
 ```sh
-rustup target add x86_64-unknown-linux-musl
-pwsh -NoProfile -File scripts/package.ps1 -Target x86_64-unknown-linux-musl
+sha256sum -c log-summary-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256
 ```
 
-The **Package** GitHub Actions workflow also builds both packages. Run it manually
-to try packaging without creating a release. Pull requests that change packaging
-inputs also build the packages; download them from the workflow's artifacts.
+## Build from source
 
-To prepare a release, set the version in `Cargo.toml`, refresh `Cargo.lock` with
-`cargo check`, and commit the changes. Create and push a matching version tag
-(for example, `v0.1.0`). The workflow checks the tag matches the package version,
-tests both release builds, and attaches the archives and checksums to a **draft**
-GitHub release. Review the draft and publish it when ready.
-
-## How it uses memory
-
-The tool reads the file once through a buffered reader and reuses the same line buffer. It retains one counter per service that generated an error. Memory use therefore depends on the longest line and the distinct error-producing services, even as the number of records grows.
-
-## Test and benchmark
+With a stable Rust toolchain installed, run these commands from the repository root:
 
 ```sh
-cargo test
-cargo build --release
+cargo build --locked --release
+cargo run --locked --release -- examples/app.jsonl --top 2
 ```
 
-The Python 3 benchmark generates about 1 GiB of synthetic JSON Lines, runs the release executable three times, and reports wall-clock time and peak resident memory. It excludes input generation and compilation from the measurements. It needs about 1 GiB of free space in the current directory for a temporary file.
+See the [development guide](https://github.com/AndrewClements84/log-summary/blob/main/docs/development.md) for tests, benchmarks, and release packaging.
 
-```powershell
-python bench/benchmark.py target/release/log-summary.exe
-```
+## Issues
 
-The Linux command requires GNU `time`.
-
-```sh
-python3 bench/benchmark.py target/release/log-summary
-```
-
-Add `--mib 64 --runs 1` for a shorter run. Disk caching, record shape and the number of distinct services affect the results.
-
-### Example results
-
-This Windows x64 benchmark used Rust 1.100.1 and a 1,073,741,707-byte input containing 64 distinct service names.
-
-| Run | Elapsed | Peak resident memory |
-| --- | ---: | ---: |
-| 1 | 2.951 s | 6.64 MiB |
-| 2 | 1.153 s | 5.18 MiB |
-| 3 | 1.155 s | 5.17 MiB |
+[Report a bug or suggest an improvement](https://github.com/AndrewClements84/log-summary/issues). Include the command you ran and a small, anonymised input example where possible.
